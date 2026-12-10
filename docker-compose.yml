@@ -1,0 +1,31 @@
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+      METADATA_DB: /data/app.db
+      SANDBOX_MODE: docker
+    volumes:
+      - ./data:/data
+      # 沙箱需要调用宿主机 Docker；生产环境应替换为独立执行服务
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "8000:8000"
+
+  # 一次性构建沙箱镜像（启动后立即退出，不影响其他服务）
+  sandbox-image:
+    build: ./backend/sandbox
+    image: data-agent-sandbox:latest
+    command: ["python", "-c", "print('sandbox image ready')"]
+    restart: "no"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"

@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+app.db
+data/uploads/*
+data/datasets/*
+data/sandbox/*
+!data/uploads/.gitkeep
+!data/datasets/.gitkeep
+!data/sandbox/.gitkeep
+frontend/node_modules/
+frontend/dist/
+.pytest_cache/
