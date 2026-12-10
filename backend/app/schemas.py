@@ -43,6 +43,8 @@ class AnalysisRunIn(BaseModel):
     session_id: int | None = None
     question: str = Field(min_length=1, max_length=2000)
     require_confirm: bool | None = None
+    plan_first: bool | None = None
+    self_heal: bool | None = None
 
 
 class ConfirmIn(BaseModel):

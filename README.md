@@ -72,17 +72,18 @@ npm run dev                     # http://localhost:5173，/api 已代理到 8000
 | `LLM_BASE_URL` | https://api.deepseek.com/v1 | OpenAI 兼容地址 |
 | `LLM_API_KEY` | 空 | 模型密钥，仅从环境变量读取 |
 | `LLM_MODEL` | deepseek-chat | 模型名 |
-| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` / `LLM_TIMEOUT` | 0.1 / 1024 / 60 | 采样参数与超时 |
+| `LLM_TEMPERATURE` / `LLM_MAX_TOKENS` / `LLM_TIMEOUT` | 0 / 1024 / 60 | 采样参数与超时（评测要求 temperature=0） |
 | `MAX_STEPS` | 10 | ReAct 最大步数 |
 | `MAX_RETRY_PER_TOOL` | 2 | 同一工具连续失败阈值 |
 | `TOOL_TIMEOUT` | 30 | 单次沙箱执行超时（秒） |
 | `REQUIRE_CONFIRM` | false | 全局开启人工确认 |
+| `PLAN_FIRST` / `SELF_HEAL` | true / true | 默认是否先规划、是否允许自愈（可被单次请求覆盖） |
 | `SANDBOX_MODE` | docker | docker / subprocess |
 | `SANDBOX_IMAGE` | data-agent-sandbox:latest | 沙箱镜像 |
 | `SANDBOX_MEMORY` / `SANDBOX_CPUS` / `SANDBOX_PIDS_LIMIT` | 512m / 1 / 128 | 容器资源限制 |
 | `DATA_DIR` | ./data | 上传、数据集、沙箱目录 |
 | `METADATA_DB` | ./app.db | 元数据库路径 |
-| `JUDGE_MODEL` | deepseek-chat | 预留评测模型名（当前评测按关键词判定） |
+| `JUDGE_MODEL` | deepseek-chat | 评测 judge 模型（固定提示词、temperature=0） |
 
 ## 四、接口列表（前缀 `/api/v1`，统一 `{code,message,data}`）
 
@@ -96,7 +97,7 @@ npm run dev                     # http://localhost:5173，/api 已代理到 8000
 | GET | `/datasets/{id}` | 详情（行数、列信息） |
 | GET | `/datasets/{id}/preview?limit=100` | 前 N 行 |
 | DELETE | `/datasets/{id}` | 删除数据集及文件 |
-| POST | `/analysis/run` | `{dataset_id,session_id?,question,require_confirm?}` → `{run_id}` |
+| POST | `/analysis/run` | `{dataset_id,session_id?,question,plan_first?,self_heal?,require_confirm?}` → `{run_id}` |
 | GET | `/analysis/runs/{id}/stream` | SSE 运行事件（断线重连自动回放） |
 | GET | `/analysis/runs/{id}` | 运行详情（steps/artifacts/plan/usage） |
 | POST | `/analysis/runs/{id}/confirm` | `{approve,feedback?}` 人工确认 |
@@ -139,10 +140,32 @@ SSE 事件类型：`run_started`、`plan`、`step`、`step_result`、`artifact`�
 
 ## 七、评测
 
+### 7.1 内置评测（页面 / `/eval`）
+
 - 用例 CSV 列：`question,expected_keywords,expected_chart,difficulty`；关键词用 `|` 分隔，命中率 ≥ 0.6 视为答案正确。
 - 默认 4 组配置：`plan_first` × `self_heal` 的开/关组合，串行执行，单条超时 120 秒。
 - 指标：`success_rate`、`avg_steps`、`sql_error_rate`、`heal_rate`、`chart_rate`、`avg_latency_ms`、`p95_latency_ms`、`avg_tokens`。
 - 报表：4 组配置对比表 + 失败用例明细，前端“导出 Markdown 报表”按钮下载。
+
+### 7.2 任务包评测（`eval_package/Agent/run_eval.py`）
+
+按 `评测任务包/02-Agent评测任务.md` 的口径实现，走真实 HTTP + LLM judge：
+
+```bash
+# 先在项目根目录启动后端（示例端口 8010）
+python eval_package/Agent/run_eval.py \
+  --base-url http://127.0.0.1:8010/api/v1 \
+  --csv eval_package/Agent/sales_sample.csv \
+  --cases eval_package/Agent/测试集-20题.csv \
+  --out eval_package/Agent/results \
+  --limit 3          # 先小样；去掉 --limit 跑全量
+```
+
+- 自动核对第 5 节事实表（21 项），不一致直接退出；
+- 4 组配置共用同一个数据集 `eval_sales`；
+- judge 用固定提示词、`temperature=0`，异常时用关键词命中率 ≥0.5 兜底；
+- 输出：4 个明细 CSV、`summary.csv`、`report.md`；
+- `plan_first` / `self_heal` 通过 `POST /analysis/run` 按请求覆盖，并写入 `agent_runs.config_json` 便于追溯。
 
 ## 八、测试
 

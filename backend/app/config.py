@@ -76,6 +76,8 @@ class Settings:
     max_retry_per_tool: int
     tool_timeout: int
     require_confirm: bool
+    plan_first: bool
+    self_heal: bool
 
     # 沙箱
     sandbox_mode: str
@@ -139,6 +141,8 @@ settings = Settings(
     max_retry_per_tool=_env_int("MAX_RETRY_PER_TOOL", 2),
     tool_timeout=_env_int("TOOL_TIMEOUT", 30),
     require_confirm=_env_bool("REQUIRE_CONFIRM", False),
+    plan_first=_env_bool("PLAN_FIRST", True),
+    self_heal=_env_bool("SELF_HEAL", True),
     sandbox_mode=_env_str("SANDBOX_MODE", "docker").strip().lower(),
     sandbox_image=_env_str("SANDBOX_IMAGE", "data-agent-sandbox:latest"),
     sandbox_memory=_env_str("SANDBOX_MEMORY", "512m"),

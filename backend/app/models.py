@@ -72,6 +72,7 @@ class AgentRun(Base):
     question: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'running'"))
     plan_json: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'[]'"))
+    config_json: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'{}'"))
     answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     key_points_json: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'[]'"))
     step_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))

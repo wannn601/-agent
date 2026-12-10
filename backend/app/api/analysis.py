@@ -80,6 +80,14 @@ def _artifact_data(artifact: Artifact) -> dict[str, Any]:
     }
 
 
+def _run_config(run: AgentRun) -> dict[str, Any]:
+    """解析 run 的配置快照。"""
+    try:
+        return json.loads(run.config_json or "{}")
+    except json.JSONDecodeError:
+        return {}
+
+
 def _run_detail(db: Session, run: AgentRun) -> dict[str, Any]:
     """运行详情（含步骤、产物、计划）。"""
     steps = db.scalars(
@@ -110,6 +118,9 @@ def _run_detail(db: Session, run: AgentRun) -> dict[str, Any]:
         "steps": [_step_data(step) for step in steps],
         "artifacts": [_artifact_data(artifact) for artifact in artifacts],
         "step_count": run.step_count,
+        "prompt_tokens": run.prompt_tokens,
+        "completion_tokens": run.completion_tokens,
+        "config": _run_config(run),
         "usage": {
             "prompt_tokens": run.prompt_tokens,
             "completion_tokens": run.completion_tokens,
@@ -151,22 +162,31 @@ def start_run(
         db.refresh(session)
 
     session.updated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    plan_first = settings.plan_first if payload.plan_first is None else payload.plan_first
+    self_heal = settings.self_heal if payload.self_heal is None else payload.self_heal
+    require_confirm = (
+        settings.require_confirm if payload.require_confirm is None else payload.require_confirm
+    )
+    run_config = {
+        "plan_first": plan_first,
+        "self_heal": self_heal,
+        "require_confirm": require_confirm,
+    }
     run = AgentRun(
         session_id=session.id,
         dataset_id=dataset.id,
         question=question,
         status="pending",
+        config_json=json.dumps(run_config, ensure_ascii=False),
     )
     db.add(run)
     db.commit()
     db.refresh(run)
 
     options = RunOptions(
-        plan_first=True,
-        self_heal=True,
-        require_confirm=(
-            settings.require_confirm if payload.require_confirm is None else payload.require_confirm
-        ),
+        plan_first=plan_first,
+        self_heal=self_heal,
+        require_confirm=require_confirm,
     )
     thread = threading.Thread(
         target=run_agent, args=(run.id, options), name=f"agent-run-{run.id}", daemon=True
