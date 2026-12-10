@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>数据分析 Agent · ReAct + 沙箱 + 评测</title>
+    <meta
+      name="description"
+      content="手写 ReAct 的数据分析 Agent：自然语言提问，自主规划、SQL 查询、Python 执行、ECharts 图表与带数据的结论，全过程 SSE 时间线可回放；20 题 × 4 组配置真实评测。"
+    />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --accent: #4f46e5;
+        --accent-soft: #eef2ff;
+        --code-bg: #0f172a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+          sans-serif;
+        font-size: 15px;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      header.site {
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(6px);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+
+      .site-inner {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 24px;
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        font-weight: 600;
+        font-size: 14px;
+        letter-spacing: 0.2px;
+      }
+
+      .brand span {
+        color: var(--muted);
+        font-weight: 400;
+        margin-left: 8px;
+      }
+
+      nav.top {
+        display: flex;
+        gap: 18px;
+        font-size: 13px;
+      }
+
+      nav.top a {
+        color: var(--muted);
+      }
+
+      nav.top a:hover {
+        color: var(--ink);
+        text-decoration: none;
+      }
+
+      .hero {
+        padding: 72px 0 56px;
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border: 1px solid #e0e7ff;
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+
+      h1 {
+        font-size: 40px;
+        line-height: 1.25;
+        letter-spacing: -0.6px;
+        margin: 18px 0 12px;
+      }
+
+      .lead {
+        font-size: 17px;
+        color: var(--muted);
+        max-width: 720px;
+        margin: 0 0 28px;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 40px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        border: 1px solid transparent;
+        transition: all 0.15s ease;
+      }
+
+      .btn.primary {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .btn.primary:hover {
+        background: #4338ca;
+        text-decoration: none;
+      }
+
+      .btn.ghost {
+        background: var(--surface);
+        border-color: var(--line);
+        color: var(--ink);
+      }
+
+      .btn.ghost:hover {
+        border-color: #cbd5e1;
+        text-decoration: none;
+      }
+
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      .fact {
+        background: var(--surface);
+        padding: 18px 20px;
+      }
+
+      .fact .k {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+
+      .fact .v {
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      section {
+        padding: 56px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        font-size: 12px;
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+
+      h2 {
+        font-size: 24px;
+        letter-spacing: -0.3px;
+        margin: 0 0 8px;
+      }
+
+      .section-lead {
+        color: var(--muted);
+        margin: 0 0 28px;
+        max-width: 720px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 22px;
+      }
+
+      .card h3 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      .card .idx {
+        display: inline-flex;
+        width: 22px;
+        height: 22px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+        font-weight: 600;
+        margin-bottom: 12px;
+      }
+
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 10px;
+        align-items: stretch;
+      }
+
+      .step {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+        position: relative;
+      }
+
+      .step .n {
+        font-size: 11px;
+        color: var(--accent);
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+
+      .step .t {
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .step .d {
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+
+      .step:not(:last-child)::after {
+        content: "→";
+        position: absolute;
+        right: -9px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #cbd5e1;
+        font-size: 14px;
+        background: var(--bg);
+        padding: 0 2px;
+      }
+
+      figure {
+        margin: 0 0 20px;
+      }
+
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+      }
+
+      figcaption {
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+      }
+
+      table.eval-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        min-width: 720px;
+      }
+
+      table.eval-table th,
+      table.eval-table td {
+        padding: 10px 12px;
+        text-align: right;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+
+      table.eval-table th:first-child,
+      table.eval-table td:first-child {
+        text-align: left;
+        font-weight: 500;
+      }
+
+      table.eval-table thead th {
+        background: #f8fafc;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      table.eval-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .note {
+        margin-top: 8px;
+        font-size: 12.5px;
+        color: var(--muted);
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-radius: 8px;
+        padding: 10px 14px;
+      }
+
+      pre {
+        margin: 0;
+        background: var(--code-bg);
+        color: #e2e8f0;
+        border-radius: 10px;
+        padding: 18px 20px;
+        overflow-x: auto;
+        font-size: 12.5px;
+        line-height: 1.75;
+        font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+      }
+
+      .codes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .codes h3 {
+        font-size: 13px;
+        margin: 0 0 8px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 18px;
+      }
+
+      .chip {
+        font-size: 12.5px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        color: #334155;
+      }
+
+      .limits {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 24px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .limits li {
+        position: relative;
+        padding-left: 18px;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      .limits li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 10px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #cbd5e1;
+      }
+
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 32px 0 56px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 32px;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      @media (max-width: 900px) {
+        .facts,
+        .grid-3,
+        .codes {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .flow {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .step:not(:last-child)::after {
+          display: none;
+        }
+
+        h1 {
+          font-size: 30px;
+        }
+      }
+
+      @media (max-width: 620px) {
+        .facts,
+        .grid-3,
+        .codes,
+        .flow,
+        .limits {
+          grid-template-columns: 1fr;
+        }
+
+        nav.top {
+          display: none;
+        }
+
+        .hero {
+          padding: 48px 0 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site">
+      <div class="site-inner">
+        <div class="brand">数据分析 Agent <span>v1.0</span></div>
+        <nav class="top">
+          <a href="#features">能力</a>
+          <a href="#screens">界面</a>
+          <a href="#results">数据</a>
+          <a href="#architecture">架构</a>
+          <a href="#quickstart">启动</a>
+          <a href="#limits">局限</a>
+          <a href="https://wannn601.github.io/RAG-/">RAG 项目</a>
+          <a href="https://github.com/wannn601/-agent">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <section class="hero" style="border-top: 0">
+          <span class="tag">ReAct · Text-to-SQL / Python · 个人项目</span>
+          <h1>上传一张表，问出结论，<br />每一步都看得见。</h1>
+          <p class="lead">
+            一个手写 ReAct 内核的数据分析 Agent：上传 CSV / Excel，用自然语言提问；
+            先规划再执行，自主查询数据、运行 Python、生成 ECharts 图表，最后给出带具体数值的结论。
+            全过程通过 SSE 实时推送、落库、可回放，不依赖 LangChain 等 Agent 框架。
+          </p>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/wannn601/-agent">查看源码</a>
+            <a class="btn ghost" href="#quickstart">三步启动</a>
+            <a class="btn ghost" href="https://github.com/wannn601/-agent/blob/main/eval_package/Agent/results/report.md">
+              评测报告
+            </a>
+          </div>
+
+          <div class="facts">
+            <div class="fact">
+              <div class="k">内核</div>
+              <div class="v">Planner + 手写 ReAct</div>
+            </div>
+            <div class="fact">
+              <div class="k">工具</div>
+              <div class="v">5 个工具自主编排</div>
+            </div>
+            <div class="fact">
+              <div class="k">沙箱</div>
+              <div class="v">Docker / 子进程降级</div>
+            </div>
+            <div class="fact">
+              <div class="k">评测</div>
+              <div class="v">20 题 × 4 组配置</div>
+            </div>
+          </div>
+        </section>
+
+        <section id="features">
+          <div class="eyebrow">Capabilities</div>
+          <h2>核心能力</h2>
+          <p class="section-lead">
+            从“自然语言”到“可核对的数字”，中间每一步都做成可观察、可干预、可复盘的工程链路。
+          </p>
+          <div class="grid-3">
+            <div class="card">
+              <div class="idx">01</div>
+              <h3>先规划，再执行</h3>
+              <p>
+                独立一次 LLM 调用生成 3–5 步中文计划，作为上下文参考；
+                主循环手写 ReAct，严格 JSON 输出 thought / action / action_input，单步失败可纠正重试。
+              </p>
+            </div>
+            <div class="card">
+              <div class="idx">02</div>
+              <h3>5 个工具编排</h3>
+              <p>
+                list_tables、describe_table、run_sql、run_python、finish。
+                SQL 只读且单语句，最多返回 50 行；Python 在沙箱执行并收集 chart 产物。
+              </p>
+            </div>
+            <div class="card">
+              <div class="idx">03</div>
+              <h3>SQL / Python 双守卫</h3>
+              <p>
+                SQL 先剥离注释与字符串，再拒绝写关键字、多语句与未闭合字面量；
+                Python 用 AST 限制导入、危险调用与写文件位置，只允许 OUTPUT_DIR。
+              </p>
+            </div>
+            <div class="card">
+              <div class="idx">04</div>
+              <h3>沙箱隔离与降级</h3>
+              <p>
+                Docker 模式禁网、限制内存 / CPU / PID，数据只读挂载、脚本只读挂载；
+                Docker 不可用时自动降级子进程，并在结果里标记 mode=subprocess。
+              </p>
+            </div>
+            <div class="card">
+              <div class="idx">05</div>
+              <h3>自愈与可观测</h3>
+              <p>
+                工具报错回填可用列、行号与异常类型；同一工具连续失败 2 次注入换路提示；
+                失败步骤后续成功标记 healed=1。SSE 事件实时推送，刷新后从数据库回放。
+              </p>
+            </div>
+            <div class="card">
+              <div class="idx">06</div>
+              <h3>评测系统</h3>
+              <p>
+                20 题中文销售数据评测集，对比“是否规划 × 是否自愈”4 组配置共 80 次 run；
+                LLM judge 固定提示词、temperature=0，输出 summary.csv 与 Markdown 报表。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="screens">
+          <div class="eyebrow">Screenshots</div>
+          <h2>界面走查</h2>
+          <p class="section-lead">
+            上传 → 提问 → 规划 → 工具调用 → 图表 → 结论，完整流程在浏览器中验证，控制台无报错。
+          </p>
+
+          <figure>
+            <img src="./assets/01-analysis-timeline.png" alt="分析时间线、自愈步骤与 ECharts 图表" loading="lazy" />
+            <figcaption>
+              时间线：计划、每一步的思考 / 工具 / 入参 / 耗时 / 状态；步骤 2 失败后读取错误并改用
+              <code>OUTPUT_DIR</code>，步骤 3 成功，失败步骤标记「已自愈」。右侧同步渲染 ECharts 产物。
+            </figcaption>
+          </figure>
+
+          <figure>
+            <img src="./assets/02-chart-answer.png" alt="分析结论、关键要点与图表" loading="lazy" />
+            <figcaption>
+              结论：Markdown + 数据表格 + 2–5 条关键要点，图表在右侧纵向排列；页面固定展示「分析结果仅供参考」。
+            </figcaption>
+          </figure>
+
+          <p class="note">
+            说明：截图来自本地 <code>eval_sales</code> 数据集（288 行、24 个月）与真实
+            DeepSeek 运行，temperature=0；失败步骤为自愈链路的真实记录，不是伪造状态。
+          </p>
+        </section>
+
+        <section id="results">
+          <div class="eyebrow">Benchmark</div>
+          <h2>实测数据：20 题 × 4 组配置</h2>
+          <p class="section-lead">
+            数据集：288 行（24 个月 × 4 个区域 × 3 个产品）。被测模型 deepseek-chat，judge 同模型，
+            全程 temperature=0；4 组配置共用同一数据集，共 80 次端到端 run。
+          </p>
+
+          <div class="table-wrap">
+            <table class="eval-table">
+              <thead>
+                <tr>
+                  <th>配置</th>
+                  <th>规划</th>
+                  <th>自愈</th>
+                  <th>成功率</th>
+                  <th>平均步数</th>
+                  <th>SQL 报错率</th>
+                  <th>自愈率</th>
+                  <th>图表率</th>
+                  <th>P50</th>
+                  <th>P95</th>
+                  <th>平均 token</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>plan-on_heal-on</td><td>开</td><td>开</td><td>85.0%</td><td>4.41</td><td>0%</td><td>0%</td><td>65%</td><td>10.1 s</td><td>23.7 s</td><td>8636</td></tr>
+                <tr><td>plan-on_heal-off</td><td>开</td><td>关</td><td>75.0%</td><td>4.53</td><td>0%</td><td>0%</td><td>60%</td><td>9.5 s</td><td>12.8 s</td><td>5704</td></tr>
+                <tr><td>plan-off_heal-on</td><td>关</td><td>开</td><td>85.0%</td><td>5.0</td><td>0%</td><td>0%</td><td>65%</td><td>9.3 s</td><td>21.9 s</td><td>7656</td></tr>
+                <tr><td>plan-off_heal-off</td><td>关</td><td>关</td><td>70.0%</td><td>4.21</td><td>0%</td><td>0%</td><td>45%</td><td>7.0 s</td><td>13.2 s</td><td>5247</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="grid-3" style="margin-top: 18px">
+            <div class="card">
+              <h3>规划：+2.5pp</h3>
+              <p>
+                开启规划后平均成功率 80.0%，关闭时 77.5%；平均步数 4.47 → 4.61；
+                图表任务产出率 55.0% → 62.5%，代价是更多 token。
+              </p>
+            </div>
+            <div class="card">
+              <h3>自愈：+12.5pp</h3>
+              <p>
+                开启自愈后平均成功率 85.0%，关闭时 72.5%；80 次 run 没有 SQL 报错，
+                收益来自 8 次 Python 路径错误恢复（<code>/output</code>、<code>/tmp</code>），
+                全部出现在自愈关闭组。
+              </p>
+            </div>
+            <div class="card">
+              <h3>口径与代价</h3>
+              <p>
+                <code>heal_rate</code> 只统计 SQL 报错，因此为 0；自愈的代价是 P95 23.7 s vs 12.8 s、token 更高。
+                评测还定位 2 处测试集口径问题（缺年份、标准答案与数据不符），官方结果偏保守。
+              </p>
+            </div>
+          </div>
+
+          <p class="note">
+            官方结果按任务口径生成；按数据事实修正 2 道题后的参考成功率为 95% / 80% / 90% / 80%。
+            完整数据见仓库
+            <a href="https://github.com/wannn601/-agent/blob/main/eval_package/Agent/results/report.md">报告</a>
+            与
+            <a href="https://github.com/wannn601/-agent/blob/main/eval_package/Agent/results/findings.md">findings</a>。
+          </p>
+        </section>
+
+        <section id="architecture">
+          <div class="eyebrow">Architecture</div>
+          <h2>一次分析怎么走</h2>
+          <p class="section-lead">
+            每个 run 一个后台线程；步骤实时落库并通过 SSE 推送，刷新页面从数据库回放，不丢时间线。
+          </p>
+
+          <div class="flow">
+            <div class="step">
+              <div class="n">STEP 1</div>
+              <div class="t">提问 + 摘要</div>
+              <div class="d">数据集结构、列类型与样例注入系统提示词，控制在 1000 字符内</div>
+            </div>
+            <div class="step">
+              <div class="n">STEP 2</div>
+              <div class="t">规划器</div>
+              <div class="d">单独一次 LLM 调用生成 3–5 步中文计划，只作参考，不强制逐步执行</div>
+            </div>
+            <div class="step">
+              <div class="n">STEP 3</div>
+              <div class="t">ReAct 一步</div>
+              <div class="d">严格 JSON：thought / action / action_input，解析失败追加纠正消息重试一次</div>
+            </div>
+            <div class="step">
+              <div class="n">STEP 4</div>
+              <div class="t">工具执行</div>
+              <div class="d">SQL 只读查询 / Python 在沙箱执行，错误回填可操作提示，必要时自愈</div>
+            </div>
+            <div class="step">
+              <div class="n">STEP 5</div>
+              <div class="t">落库 + finish</div>
+              <div class="d">步骤与产物实时落库并通过 SSE 推送；finish 输出 Markdown 结论与要点，刷新可回放</div>
+            </div>
+          </div>
+
+          <div class="chips">
+            <span class="chip">Python 3.11</span>
+            <span class="chip">FastAPI</span>
+            <span class="chip">SQLAlchemy 2.0</span>
+            <span class="chip">SQLite</span>
+            <span class="chip">pandas / numpy</span>
+            <span class="chip">httpx</span>
+            <span class="chip">JWT</span>
+            <span class="chip">Docker</span>
+            <span class="chip">React 18</span>
+            <span class="chip">Vite 5</span>
+            <span class="chip">TypeScript</span>
+            <span class="chip">TailwindCSS</span>
+            <span class="chip">ECharts</span>
+          </div>
+        </section>
+
+        <section id="quickstart">
+          <div class="eyebrow">Quickstart</div>
+          <h2>三步跑起来</h2>
+          <p class="section-lead">
+            需要 Docker；没有模型密钥也能启动，但发起分析会返回明确的“未配置模型服务密钥”提示。
+          </p>
+          <div class="codes">
+            <div>
+              <h3>1. 准备配置</h3>
+              <pre><code>cp .env.example .env
+# 填写 LLM_API_KEY
+# 默认 DeepSeek，OpenAI 兼容即可</code></pre>
+            </div>
+            <div>
+              <h3>2. 启动服务</h3>
+              <pre><code>docker compose up -d --build
+
+# 前端  http://localhost:8080
+# 后端  http://localhost:8000/health</code></pre>
+            </div>
+          </div>
+          <div class="chips" style="margin-top: 20px">
+            <span class="chip">本地开发：uvicorn + vite dev</span>
+            <span class="chip">测试：pytest -q（37 项）</span>
+            <span class="chip">评测：run_eval.py --limit 3</span>
+            <span class="chip">接口文档：/docs</span>
+          </div>
+        </section>
+
+        <section id="limits">
+          <div class="eyebrow">Trade-offs</div>
+          <h2>已知局限</h2>
+          <p class="section-lead">展示页是静态页面，不能在线上传分析；真实运行请按上面的快速启动。</p>
+          <ul class="limits">
+            <li>子进程沙箱不是安全隔离，只适合本地演示；公开环境必须使用 Docker 或独立执行服务。</li>
+            <li>Docker 模式依赖宿主机 Docker，后端容器需要 docker.sock，生产环境应拆分执行服务。</li>
+            <li>只支持单表 SQLite 分析，不做多表 JOIN 推导；SQL 方言与 PostgreSQL / MySQL 有差异。</li>
+            <li>评测串行执行，20 题 × 4 组约 20–30 分钟；模型调用会产生真实 token 成本。</li>
+            <li>本次 80 次 run 没有 SQL 报错，自愈率为 0；自愈收益来自 Python 工具错误恢复，不能据此宣称 SQL 自愈率。</li>
+            <li>测试集 2 处口径问题（题 13 缺年份、题 19 标准答案与数据不符）未修改，官方成功率为保守值。</li>
+            <li>Agent 结论仍可能出现误读，页面固定展示「分析结果仅供参考」。</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <div class="wrap footer-inner">
+        <div>数据分析 Agent · 个人项目 · 2026</div>
+        <div style="display: flex; gap: 20px; flex-wrap: wrap">
+          <a href="https://github.com/wannn601/-agent">GitHub 仓库</a>
+          <a href="https://wannn601.github.io/RAG-/">RAG 项目展示</a>
+          <a href="https://github.com/wannn601/-agent/blob/main/README.md">README</a>
+          <a href="https://github.com/wannn601/-agent/blob/main/eval_package/Agent/results/report.md">评测报告</a>
+          <a href="https://github.com/wannn601/-agent/blob/main/eval_package/Agent/results/findings.md">Findings</a>
+          <a href="https://github.com/wannn601/-agent/blob/main/docs/bad-cases.md">Bad Case</a>
+        </div>
+      </div>
+    </footer>
+</body>
+</html>
